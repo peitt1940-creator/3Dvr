@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {XRControllerModelFactory} from 'three/addons/webxr/XRControllerModelFactory.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 const $=s=>document.querySelector(s), scene=new T.Scene();scene.background=new T.Color(0x101b32);scene.fog=new T.FogExp2(0x101b32,.012);
@@ -307,36 +308,26 @@ function xrAction(c,e){
  const src=c.userData.inputSource,frame=e?.frame||xrFrame||renderer.xr.getFrame?.();
  const {origin,dir}=controllerRay(c,frame,src);cast(origin,dir);
 }
-function buildGrip(grip){
- const bodyMat=new T.MeshStandardMaterial({color:0xe4e6df,roughness:.48}),darkMat=new T.MeshStandardMaterial({color:0x27343e,roughness:.65});
- let g=new T.Group();grip.add(g);
- // Lightweight local controller model; no external assets or device-specific download.
- let handle=new T.Mesh(new T.CapsuleGeometry(.026,.075,5,12),bodyMat);handle.rotation.x=.27;handle.position.set(0,-.035,.018);g.add(handle);
- let face=new T.Mesh(new T.CylinderGeometry(.043,.034,.018,24),darkMat);face.rotation.x=-Math.PI/2;face.position.set(0,.018,-.022);g.add(face);
- let ring=new T.Mesh(new T.TorusGeometry(.052,.005,8,32),bodyMat);ring.rotation.x=-Math.PI/5;ring.position.set(0,.037,-.064);g.add(ring);
- for(let [x,y] of [[-.014,.013],[.014,.013]]){let p=new T.Mesh(new T.SphereGeometry(.008,12,8),bodyMat);p.position.set(x,y,-.035);g.add(p)}
- let hint=panel('B / Y  選單・退出 VR',0,.075,.025,.19,.038,g,{size:95,bg:'#294557'});hint.material.depthTest=false;hint.material.depthWrite=false;hint.material.transparent=true;hint.material.side=T.DoubleSide;hint.renderOrder=220;
- return {g,hint};
-}
+// V25: use the standard WebXR device profile controller model instead of custom geometry.
+const controllerModelFactory=new XRControllerModelFactory();
 for(let i=0;i<2;i++){
  let c=renderer.xr.getController(i),grip=renderer.xr.getControllerGrip(i);rig.add(c,grip);
- let model=buildGrip(grip);model.g.visible=false;
+ let model=controllerModelFactory.createControllerModel(grip);grip.add(model);
  let line=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(0,0,-1)]),aimMat);line.frustumCulled=false;line.renderOrder=230;line.visible=false;scene.add(line);
  let dot=new T.Mesh(new T.SphereGeometry(.022,12,8),new T.MeshBasicMaterial({color:0xffd788,depthTest:false,depthWrite:false,transparent:true}));dot.renderOrder=231;dot.visible=false;scene.add(dot);
  let record={c,grip,model,line,dot};xrControllers.push(record);
- c.addEventListener('connected',e=>{c.userData.inputSource=e.data;model.g.visible=e.data.targetRayMode==='tracked-pointer'});
- c.addEventListener('disconnected',()=>{c.userData.inputSource=null;model.g.visible=false;line.visible=false;dot.visible=false});
+ c.addEventListener('connected',e=>{c.userData.inputSource=e.data});
+ c.addEventListener('disconnected',()=>{c.userData.inputSource=null;line.visible=false;dot.visible=false});
  c.addEventListener('selectstart',e=>xrAction(c,e));c.addEventListener('squeezestart',e=>xrAction(c,e));
 }
 function updateControllerAim(frame){
  scene.updateMatrixWorld(true);
- for(let {c,line,dot,model} of xrControllers){
+ for(let {c,line,dot} of xrControllers){
  let src=c.userData.inputSource;if(!renderer.xr.isPresenting||!src||!c.visible){line.visible=false;dot.visible=false;continue}
  let {origin,dir}=controllerRay(c,frame,src),h=resolveHit(origin,dir);let len=h?h.distance:8;
  line.position.copy(origin);line.quaternion.setFromUnitVectors(new T.Vector3(0,0,-1),dir);line.scale.set(1,1,len);line.material=h?aimHitMat:aimMat;line.visible=true;
  dot.visible=!!h;if(h)dot.position.copy(h.point);
- // Make the hint face the viewer without changing the controller's tracked pose.
- let eye=viewerAnchor().pos;model.hint.lookAt(eye);
+
  }
 }
 $('#help').onclick=()=>{if(dialogOpen){closeInfo();return}if(station===0)makeInfo('莒優探索館','點選展台，開始任務。\n方向鍵移動，拖曳環顧四周。');else if(station===1)memoryHelp();else if(station===2)workshopHelp();else puzzleHelp()};
