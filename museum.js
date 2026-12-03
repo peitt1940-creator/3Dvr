@@ -114,8 +114,8 @@ function back(r,i){} // All navigation is now in the overhead console.
 let r=rooms[1];let help1=null;
 const memoryHelp=()=>makeInfo('星光記憶挑戰','轉頭觀察左右星空，記住星星亮起的順序。閃爍結束後依序點選，同一顆星可能連續亮起。',{choices:[{text:'開始挑戰',fn:()=>{closeInfo();if(!done[0])startMemory()}}]});
 const stage=new T.Group();stage.position.set(0,1.55,1.75);r.add(stage);
-// Concave curved sky, centered on the observation position. Five stars remain within a 100-degree horizontal field, with randomized elevations and interior azimuths.
-const skyRadius=4.15, starRadius=3.85, skyAngle=100*Math.PI/180;
+// Concave curved sky, centered on the observation position. Five stars remain within a 80-degree horizontal field, with randomized elevations and interior azimuths.
+const skyRadius=4.15, starRadius=3.85, skyAngle=80*Math.PI/180;
 const skyGeo=new T.CylinderGeometry(skyRadius,skyRadius,3.45,80,1,true,Math.PI-skyAngle/2,skyAngle);
 const skyMat=new T.MeshBasicMaterial({color:0x101e30,side:T.BackSide,toneMapped:false});
 mesh(skyGeo,skyMat,0,.52,0,stage);
@@ -130,7 +130,7 @@ let m=new T.MeshBasicMaterial({color:new T.Color(starColors[i]).multiplyScalar(.
 // Keep the two outer stars 120 degrees apart, jitter the three inner positions,
 // and assign five separated elevations in a shuffled order. Stable during each round.
 function arrangeStars(){
- const angles=[-43,-21.5+(Math.random()-.5)*8,(Math.random()-.5)*8,21.5+(Math.random()-.5)*8,43];
+ const angles=[-32,-16+(Math.random()-.5)*5,(Math.random()-.5)*5,16+(Math.random()-.5)*5,32];
  const heights=[-.40,.04,.48,.92,1.36].map(y=>y+(Math.random()-.5)*.12);
  for(let i=heights.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[heights[i],heights[j]]=[heights[j],heights[i]]}
  // Keep the middle star clear of the start/status controls below.
@@ -269,17 +269,75 @@ for(let j=0;j<actions.length;j++){let [name,fn]=actions[j];let p=panel(name,(j-1
 for(let j=0;j<36;j++){let a=j*2.399963;let mat=new T.MeshBasicMaterial({color:[0xf4cf87,0x73b8a5,0xfff8eb,0xb6a3df][j%4],transparent:true,opacity:1,toneMapped:false});let m=mesh(new T.BoxGeometry(.055,.055,.055),mat,0,0,.04,g);successParticles.push({m,a,r:.7+(j%7)*.15})}
 g.traverse(o=>{if(o.isMesh){o.material.depthTest=false;o.material.depthWrite=false;o.material.transparent=true;o.renderOrder=o===back?190:191}});successStart=t;successReady=false;}
 function tickSuccess(t){if(successPending){let i=successPending;successPending=0;if(station===i)createSuccess(i,t)}if(!successGroup)return;let elapsed=t-successStart,k=Math.min(1,elapsed/1050);for(let {m,a,r} of successParticles){m.position.set(Math.cos(a)*r*k,Math.sin(a)*r*k+.15,.07);m.rotation.set(k*3,a,k*4);m.material.opacity=1-k;m.visible=k<1}if(elapsed>=1100&&!successReady){successReady=true;successActions.forEach(o=>o.visible=true)}}
-let ray=new T.Raycaster();function cast(origin,dir){scene.updateMatrixWorld(true);ray.set(origin,dir);if(successGroup){if(successReady){let hs=ray.intersectObjects(successActions,false);if(hs.length)hs[0].object.userData.action()}return;}if(menuOpen&&xrMenu?.visible){let list=menuConfirm.visible?menuConfirm.children.filter(o=>o.userData.action):xrMenu.children.filter(o=>o.userData.action);let hs=ray.intersectObjects(list,false);if(hs.length){hs[0].object.userData.action();return}return}if(dialogOpen&&!floating)return;if(floating){let hs=ray.intersectObject(floating,true);for(let h of hs){if(h.object.userData.action){h.object.userData.action();return}}return}if(xrHelp){let hs=ray.intersectObjects(xrHelp.children.filter(o=>o.userData.action),false);if(hs.length){hs[0].object.userData.action();return}}let consoleGroup=ceilingConsoles[station];if(consoleGroup?.visible){let hs=ray.intersectObjects(consoleGroup.children.filter(o=>o.userData.action),false);if(hs.length){hs[0].object.userData.action();return}}let list=active().map(t=>t.o).filter(o=>{for(let p=o;p;p=p.parent)if(!p.visible)return false;return true});let hits=ray.intersectObjects(list,true).filter(h=>h.distance<18);for(let h of hits){let o=h.object;while(o){if(o.userData.action){o.userData.action();return}o=o.parent}}}let mouse=new T.Vector2(),start=null;renderer.domElement.addEventListener('pointerdown',e=>{start={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,drag:false};renderer.domElement.setPointerCapture(e.pointerId)});renderer.domElement.addEventListener('pointermove',e=>{if(!start||renderer.xr.isPresenting||dialogOpen)return;if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>6)start.drag=true;if(start.drag){yaw-=(e.clientX-start.lastX)*.004;pitch=Math.max(-1.1,Math.min(1.1,pitch-(e.clientY-start.lastY)*.004));camera.rotation.set(pitch,yaw,0,'YXZ')}start.lastX=e.clientX;start.lastY=e.clientY});renderer.domElement.addEventListener('pointerup',e=>{if(start&&!start.drag){mouse.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);ray.setFromCamera(mouse,camera);cast(ray.ray.origin.clone(),ray.ray.direction.clone())}start=null});renderer.domElement.addEventListener('pointercancel',()=>start=null);
+let ray=new T.Raycaster();
+function visibleTarget(o){for(let p=o;p;p=p.parent)if(!p.visible)return false;return true}
+function actionAncestor(o){for(let p=o;p;p=p.parent)if(p.userData.action)return p;return null}
+function targetHit(list,origin,dir,recursive=true){
+ ray.set(origin,dir);let best=null;
+ const accept=(o,d,point)=>{let action=actionAncestor(o);if(!action||!visibleTarget(o)||d<.015||d>18)return;if(!best||d<best.distance)best={object:action,distance:d,point};};
+ for(let o of list){if(!visibleTarget(o))continue;
+ // Plane buttons are selected by their actual local rectangle, with a 7% tolerance.
+ if(o.geometry?.type==='PlaneGeometry'&&o.userData.action){let inv=new T.Matrix4().copy(o.matrixWorld).invert();let lo=origin.clone().applyMatrix4(inv),ld=dir.clone().transformDirection(inv);if(Math.abs(ld.z)>1e-6){let k=-lo.z/ld.z;if(k>=0){let p=lo.clone().addScaledVector(ld,k),w=o.geometry.parameters.width,h=o.geometry.parameters.height;if(Math.abs(p.x)<=w*.535&&Math.abs(p.y)<=h*.535){p.applyMatrix4(o.matrixWorld);accept(o,p.distanceTo(origin),p)}}}continue;}
+ for(let h of ray.intersectObject(o,recursive)){if(visibleTarget(h.object))accept(h.object,h.distance,h.point);}
+ }return best;
+}
+function resolveHit(origin,dir){
+ if(successGroup)return successReady?targetHit(successActions,origin,dir,false):null;
+ if(menuOpen&&xrMenu?.visible)return targetHit((menuConfirm.visible?menuConfirm:xrMenu).children.filter(o=>o.userData.action),origin,dir,false);
+ if(dialogOpen&&!floating)return null;
+ if(floating)return targetHit([floating],origin,dir,true);
+ if(xrHelp)return targetHit(xrHelp.children.filter(o=>o.userData.action),origin,dir,false);
+ let consoleGroup=ceilingConsoles[station];if(consoleGroup?.visible){let h=targetHit(consoleGroup.children.filter(o=>o.userData.action),origin,dir,false);if(h)return h}
+ return targetHit(active().map(t=>t.o),origin,dir,true);
+}
+function cast(origin,dir){scene.updateMatrixWorld(true);let h=resolveHit(origin,dir);if(h)h.object.userData.action();return h}
+let mouse=new T.Vector2(),start=null;renderer.domElement.addEventListener('pointerdown',e=>{start={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,drag:false};renderer.domElement.setPointerCapture(e.pointerId)});renderer.domElement.addEventListener('pointermove',e=>{if(!start||renderer.xr.isPresenting||dialogOpen)return;if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>6)start.drag=true;if(start.drag){yaw-=(e.clientX-start.lastX)*.004;pitch=Math.max(-1.1,Math.min(1.1,pitch-(e.clientY-start.lastY)*.004));camera.rotation.set(pitch,yaw,0,'YXZ')}start.lastX=e.clientX;start.lastY=e.clientY});renderer.domElement.addEventListener('pointerup',e=>{if(start&&!start.drag){mouse.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);ray.setFromCamera(mouse,camera);cast(ray.ray.origin.clone(),ray.ray.direction.clone())}start=null});renderer.domElement.addEventListener('pointercancel',()=>start=null);
 const xrControllers=[];let xrFrame=null,lastXRAction=-Infinity;
-function xrAction(c,e){if(!renderer.xr.isPresenting)return;let now=performance.now();if(now-lastXRAction<90)return;lastXRAction=now;
- const frame=e?.frame||xrFrame||renderer.xr.getFrame?.(),space=renderer.xr.getReferenceSpace(),src=e?.data||c.userData.inputSource;
- let origin=new T.Vector3(),dir=new T.Vector3(0,0,-1);
- // InputSource pose is in reference-space coordinates. The rig supplies world locomotion.
- let pose=null;try{if(frame&&space&&src?.targetRaySpace)pose=frame.getPose(src.targetRaySpace,space)}catch{}
+const aimMat=new T.LineBasicMaterial({color:0x8fffe5,depthTest:false,depthWrite:false,transparent:true});
+const aimHitMat=new T.LineBasicMaterial({color:0xffd788,depthTest:false,depthWrite:false,transparent:true});
+function controllerRay(c,frame,src){
+ let origin=new T.Vector3(),dir=new T.Vector3(0,0,-1),pose=null;
+ try{if(frame&&src?.targetRaySpace)pose=frame.getPose(src.targetRaySpace,renderer.xr.getReferenceSpace())}catch{}
  if(pose){rig.updateWorldMatrix(true,false);let m=new T.Matrix4().fromArray(pose.transform.matrix).premultiply(rig.matrixWorld);origin.setFromMatrixPosition(m);dir.transformDirection(m)}
  else{c.updateWorldMatrix(true,false);origin.setFromMatrixPosition(c.matrixWorld);dir.transformDirection(c.matrixWorld)}
- cast(origin,dir);
+ return {origin,dir};
 }
-for(let i=0;i<2;i++){let c=renderer.xr.getController(i);rig.add(c);xrControllers.push(c);let line=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(0,0,-1)]),new T.LineBasicMaterial({color:0x8fffe5}));line.scale.z=12;c.add(line);c.addEventListener('connected',e=>{c.userData.inputSource=e.data});c.addEventListener('disconnected',()=>{c.userData.inputSource=null});c.addEventListener('selectstart',e=>xrAction(c,e));c.addEventListener('squeezestart',e=>xrAction(c,e))}
+function xrAction(c,e){
+ if(!renderer.xr.isPresenting||!c.userData.inputSource)return;let now=performance.now();if(now-lastXRAction<90)return;lastXRAction=now;
+ const src=c.userData.inputSource,frame=e?.frame||xrFrame||renderer.xr.getFrame?.();
+ const {origin,dir}=controllerRay(c,frame,src);cast(origin,dir);
+}
+function buildGrip(grip){
+ const bodyMat=new T.MeshStandardMaterial({color:0xe4e6df,roughness:.48}),darkMat=new T.MeshStandardMaterial({color:0x27343e,roughness:.65});
+ let g=new T.Group();grip.add(g);
+ // Lightweight local controller model; no external assets or device-specific download.
+ let handle=new T.Mesh(new T.CapsuleGeometry(.026,.075,5,12),bodyMat);handle.rotation.x=.27;handle.position.set(0,-.035,.018);g.add(handle);
+ let face=new T.Mesh(new T.CylinderGeometry(.043,.034,.018,24),darkMat);face.rotation.x=-Math.PI/2;face.position.set(0,.018,-.022);g.add(face);
+ let ring=new T.Mesh(new T.TorusGeometry(.052,.005,8,32),bodyMat);ring.rotation.x=-Math.PI/5;ring.position.set(0,.037,-.064);g.add(ring);
+ for(let [x,y] of [[-.014,.013],[.014,.013]]){let p=new T.Mesh(new T.SphereGeometry(.008,12,8),bodyMat);p.position.set(x,y,-.035);g.add(p)}
+ let hint=panel('B / Y  選單・退出 VR',0,.075,.025,.19,.038,g,{size:95,bg:'#294557'});hint.material.depthTest=false;hint.material.depthWrite=false;hint.material.transparent=true;hint.material.side=T.DoubleSide;hint.renderOrder=220;
+ return {g,hint};
+}
+for(let i=0;i<2;i++){
+ let c=renderer.xr.getController(i),grip=renderer.xr.getControllerGrip(i);rig.add(c,grip);
+ let model=buildGrip(grip);model.g.visible=false;
+ let line=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(0,0,-1)]),aimMat);line.frustumCulled=false;line.renderOrder=230;line.visible=false;scene.add(line);
+ let dot=new T.Mesh(new T.SphereGeometry(.022,12,8),new T.MeshBasicMaterial({color:0xffd788,depthTest:false,depthWrite:false,transparent:true}));dot.renderOrder=231;dot.visible=false;scene.add(dot);
+ let record={c,grip,model,line,dot};xrControllers.push(record);
+ c.addEventListener('connected',e=>{c.userData.inputSource=e.data;model.g.visible=e.data.targetRayMode==='tracked-pointer'});
+ c.addEventListener('disconnected',()=>{c.userData.inputSource=null;model.g.visible=false;line.visible=false;dot.visible=false});
+ c.addEventListener('selectstart',e=>xrAction(c,e));c.addEventListener('squeezestart',e=>xrAction(c,e));
+}
+function updateControllerAim(frame){
+ scene.updateMatrixWorld(true);
+ for(let {c,line,dot,model} of xrControllers){
+ let src=c.userData.inputSource;if(!renderer.xr.isPresenting||!src||!c.visible){line.visible=false;dot.visible=false;continue}
+ let {origin,dir}=controllerRay(c,frame,src),h=resolveHit(origin,dir);let len=h?h.distance:8;
+ line.position.copy(origin);line.quaternion.setFromUnitVectors(new T.Vector3(0,0,-1),dir);line.scale.set(1,1,len);line.material=h?aimHitMat:aimMat;line.visible=true;
+ dot.visible=!!h;if(h)dot.position.copy(h.point);
+ // Make the hint face the viewer without changing the controller's tracked pose.
+ let eye=viewerAnchor().pos;model.hint.lookAt(eye);
+ }
+}
 $('#help').onclick=()=>{if(dialogOpen){closeInfo();return}if(station===0)makeInfo('莒優探索館','點選展台，開始任務。\n方向鍵移動，拖曳環顧四周。');else if(station===1)memoryHelp();else if(station===2)workshopHelp();else puzzleHelp()};
-$('#vr').onclick=async()=>{try{if(!navigator.xr||!await navigator.xr.isSessionSupported('immersive-vr'))throw Error('此瀏覽器不支援沉浸式 VR，請使用 Quest Browser。');let s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});closeInfo();clearXRHelp();await renderer.xr.setSession(s);consoleNeedsAnchor=true;smoothMove=false;setXRUI(true);camera.position.set(0,0,0);s.addEventListener('end',()=>{clearSuccess();smoothMove=false;setXRUI(false);clearXRHelp();clearHeld();camera.position.set(0,1.55,0);go(station);if(pendingWork!==null){let i=pendingWork;pendingWork=null;showWorkLink(i)}})}catch(e){$('#note').textContent=e.message}};document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(+b.dataset.go));$('#reset').onclick=()=>{if(window.confirm('清除進度，重新開始？'))resetGameInVR()};addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});go(0);$('#loading').remove();renderer.setAnimationLoop((t,frame)=>{xrFrame=frame||null;if(consoleNeedsAnchor)anchorConsole();pollMenuShortcut();tickSuccess(t);locomotion(t);tickMemory(t);if(station===2)tickBalance();renderer.render(scene,camera)});
+$('#vr').onclick=async()=>{try{if(!navigator.xr||!await navigator.xr.isSessionSupported('immersive-vr'))throw Error('此瀏覽器不支援沉浸式 VR，請使用 Quest Browser。');let s=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});closeInfo();clearXRHelp();await renderer.xr.setSession(s);consoleNeedsAnchor=true;smoothMove=false;setXRUI(true);camera.position.set(0,0,0);s.addEventListener('end',()=>{clearSuccess();smoothMove=false;setXRUI(false);clearXRHelp();clearHeld();camera.position.set(0,1.55,0);go(station);if(pendingWork!==null){let i=pendingWork;pendingWork=null;showWorkLink(i)}})}catch(e){$('#note').textContent=e.message}};document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(+b.dataset.go));$('#reset').onclick=()=>{if(window.confirm('清除進度，重新開始？'))resetGameInVR()};addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});go(0);$('#loading').remove();renderer.setAnimationLoop((t,frame)=>{xrFrame=frame||null;if(consoleNeedsAnchor)anchorConsole();pollMenuShortcut();tickSuccess(t);locomotion(t);tickMemory(t);if(station===2)tickBalance();updateControllerAim(xrFrame);renderer.render(scene,camera)});
